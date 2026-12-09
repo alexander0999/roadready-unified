@@ -94,7 +94,7 @@ export default function LessonScreen() {
   // Permanently-cleared count so far, for the progress dots.
   const masteredCount = questions.length - queue.length;
 
-  const sheetY = React.useRef(new Animated.Value(SHEET_HIDDEN)).current;
+  const [sheetY] = React.useState(() => new Animated.Value(SHEET_HIDDEN));
   // Mirrored into plain state so FeedbackSheet can use a regular View instead
   // of Animated.View: `Animated.createAnimatedComponent` force-injects a
   // `collapsable` prop meant for the native driver, which react-native-web

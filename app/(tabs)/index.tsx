@@ -2,6 +2,8 @@ import { useRouter } from 'expo-router';
 import React from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
+import { CountrySwitcher } from '@/components/country/CountrySwitcher';
+import { ContentStatus } from '@/components/country/ContentStatus';
 import { cardShadow } from '@/components/practice/shadow';
 import { Icon, type IconName } from '@/components/ui/Icon';
 import { ProgressRing } from '@/components/ui/ProgressRing';
@@ -76,6 +78,9 @@ export default function HomeScreen() {
           <Pill icon="flame" label={tr('home.streak', { days: progress.streak })} />
           <Pill icon="star" label={`${progress.state.totalXp.toLocaleString(dateLocale)} XP`} />
         </Row>
+
+        <CountrySwitcher />
+        <ContentStatus />
 
         {/* NAUKA */}
         <View style={{ gap: 10 }}>

@@ -1,7 +1,7 @@
 import { useRouter } from 'expo-router';
 import React from 'react';
 
-import { useContent } from '@/store/ContentProvider';
+import { useSettings } from '@/store/SettingsProvider';
 import { useProgress } from '@/store/ProgressProvider';
 import { mockSession, pointsServed, requiredToPass, scoreMockSession } from './mockSession';
 import { EVENTS, track } from '@/features/analytics/analytics';
@@ -15,18 +15,18 @@ import { EVENTS, track } from '@/features/analytics/analytics';
 export function useSubmitMock(): () => void {
   const router = useRouter();
   const progress = useProgress();
-  const { country } = useContent();
+  const { countryCode } = useSettings();
 
   return React.useCallback(() => {
     const state = mockSession.getState();
-    if (!state.questions.length) return;
+    if (!state.questions.length || !state.config || state.countryCode !== countryCode || !progress.ready) return;
     if (!mockSession.claimSubmit()) return;
 
     // Points, not question count: the bar scales with what was actually on
     // offer, and in Poland a question can be worth up to three.
     const attempt = scoreMockSession(
       state,
-      requiredToPass(country.mockTest, pointsServed(state.questions)),
+      requiredToPass(state.config, pointsServed(state.questions)),
     );
 
     // Answered questions feed the spaced-review system; skipped ones do not —
@@ -52,5 +52,5 @@ export function useSubmitMock(): () => void {
       pathname: '/mock/results',
       params: allNewAchievements.length ? { achievement: allNewAchievements.join(',') } : {},
     });
-  }, [country.mockTest, progress, router]);
+  }, [countryCode, progress, router]);
 }

@@ -32,14 +32,14 @@ export default function TranslationModal() {
   const t = useTheme();
   const tr = useT();
   const router = useRouter();
-  const { localeCode, questionLocaleName, update } = useSettings();
+  const { countryCode, localeCode, questionLocaleName, update } = useSettings();
 
   const select = (code: string | null) => {
     update({ localeCode: code });
     router.back();
   };
 
-  const choices = studyLocales();
+  const choices = studyLocales(countryCode);
   const rows: (typeof choices)[] = [];
   for (let i = 0; i < choices.length; i += COLUMNS) rows.push(choices.slice(i, i + COLUMNS));
 

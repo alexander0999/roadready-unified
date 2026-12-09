@@ -1,3 +1,4 @@
+import type { CountryCode } from '@/types/country';
 import type { MockAttempt } from '@/store/ProgressProvider';
 import {
   questionCategory,
@@ -17,6 +18,8 @@ import {
  */
 
 export interface MockSessionState {
+  countryCode: CountryCode | null;
+  config: MockTestConfig | null;
   questions: DisplayQuestion[];
   /** questionId -> chosen option id */
   answers: Record<string, string>;
@@ -48,6 +51,8 @@ export interface MockSessionState {
 }
 
 const EMPTY: MockSessionState = {
+  countryCode: null,
+  config: null,
   questions: [],
   answers: {},
   flagged: {},
@@ -80,9 +85,12 @@ export const mockSession = {
     return state;
   },
 
-  start(questions: DisplayQuestion[], config: MockTestConfig): void {
+  start(questions: DisplayQuestion[], config: MockTestConfig, countryCode: CountryCode): void {
     const now = Date.now();
+    const frozen = JSON.parse(JSON.stringify(config)) as MockTestConfig;
     commit({
+      countryCode,
+      config: frozen,
       questions,
       answers: {},
       flagged: {},
@@ -91,12 +99,15 @@ export const mockSession = {
       submitted: false,
       index: 0,
       questionStartedAt: config.timing ? now : 0,
-      timing: config.timing,
-      allowReview: config.allowReview,
+      timing: frozen.timing,
+      allowReview: frozen.allowReview,
     });
   },
 
   answer(questionId: string, optionId: string): void {
+    if (state.submitted) return;
+    const question = state.questions.find((q) => q.id === questionId);
+    if (!question?.options.some((o) => o.id === optionId)) return;
     commit({ ...state, answers: { ...state.answers, [questionId]: optionId } });
   },
 

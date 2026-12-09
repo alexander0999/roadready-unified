@@ -116,53 +116,22 @@ export default function LearnScreen() {
     // distance apart. Deterministic per topic index — not Math.random — so
     // the shape stays put across re-renders instead of reshuffling every
     // time progress changes.
-    let prevOffset = 0;
-
-    // No locked state any more: every section is open from the first launch.
-    // What a node shows is how far through it the learner is. Computed up
-    // front because the row spacing below needs the PREVIOUS node's state —
-    // the current one is drawn larger and carries an extra caption.
-    const states: TopicNodeState[] = stats.map(({ stat }, i) => {
-      if (stat.completed) return 'completed';
-      if (i === currentIndex) return 'current';
-      return stat.started ? 'started' : 'available';
-    });
-
-    let y = halfNode(states[0] ?? 'available');
-
-    return stats.map(({ topic, stat }, i) => {
+    const states: TopicNodeState[] = stats.map(({ stat }, i) =>
+      stat.completed ? 'completed' : i === currentIndex ? 'current' : stat.started ? 'started' : 'available');
+    type Node = typeof stats[number] & { state: TopicNodeState; startsSpecialist: boolean; x: number; y: number };
+    return stats.reduce<Node[]>((nodes, { topic, stat }, i) => {
       const state = states[i];
-
-      // The route runs through the basic sections first and the specialist
-      // ones after, because that is the order of the paper itself. Where the
-      // class changes the trail gets extra room for a marker: the candidate
-      // should be able to see, while scrolling, that the exam has two halves.
+      const previous = nodes[i - 1];
       const startsSpecialist = i > 0 && stats[i - 1].topic.category !== topic.category;
-      if (i > 0) {
-        // Measured, not fixed: whatever the label above actually needs, plus
-        // air, plus this node's own top half.
-        y +=
-          halfNode(states[i - 1]) +
-          labelHeight(stats[i - 1].topic.name, states[i - 1] === 'current', charsPerLine) +
-          ROW_BREATH +
-          pseudoRandom(i * 3.17 + 11) * PITCH_JITTER +
-          halfNode(state);
-        if (startsSpecialist) y += SECTION_GAP;
-      }
-      const offset = i === 0 ? 0 : Math.round(
-        prevOffset * 0.35 + (pseudoRandom(i * 7.31 + 1) * 2 - 1) * maxOffset * 0.65,
-      );
-      prevOffset = offset;
-
-      return {
-        topic,
-        stat,
-        state,
-        startsSpecialist,
-        x: centreX + offset,
-        y,
-      };
-    });
+      const y = previous
+        ? previous.y + halfNode(previous.state) + labelHeight(previous.topic.name, previous.state === 'current', charsPerLine)
+          + ROW_BREATH + pseudoRandom(i * 3.17 + 11) * PITCH_JITTER + halfNode(state)
+          + (startsSpecialist ? SECTION_GAP : 0)
+        : halfNode(state);
+      const offset = previous ? Math.round((previous.x - centreX) * 0.35
+        + (pseudoRandom(i * 7.31 + 1) * 2 - 1) * maxOffset * 0.65) : 0;
+      return [...nodes, { topic, stat, state, startsSpecialist, x: centreX + offset, y }];
+    }, []);
   }, [topics, progress, centreX, maxOffset, charsPerLine]);
 
   const current = nodes.find((n) => n.state === 'current');

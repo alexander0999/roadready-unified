@@ -2,9 +2,9 @@
   "expo": {
     "name": "RoadReady",
     "slug": "roadready",
-    "version": "1.0.1",
+    "version": "1.1.0",
     "orientation": "portrait",
-    "icon": "./assets/icon.png",
+    "icon": "./assets/icon-unified.png",
     "scheme": "roadreadypl",
     "userInterfaceStyle": "automatic",
     "ios": {
@@ -16,16 +16,14 @@
     },
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#0B2A44",
-        "foregroundImage": "./assets/android-icon-foreground.png",
-        "backgroundImage": "./assets/android-icon-background.png",
-        "monochromeImage": "./assets/android-icon-monochrome.png"
+        "foregroundImage": "./assets/icon-unified.png",
+        "backgroundColor": "#0B2A44"
       },
       "package": "com.astonio.roadreadypl",
       "predictiveBackGestureEnabled": false
     },
     "web": {
-      "favicon": "./assets/favicon.png"
+      "favicon": "./assets/icon-unified.png"
     },
     "plugins": [
       "expo-router",
@@ -33,10 +31,18 @@
       [
         "expo-audio",
         {
-          "microphonePermission": false
+          "microphonePermission": false,
+          "enableBackgroundPlayback": false,
+          "enableBackgroundRecording": false
         }
       ],
-      "expo-video",
+      [
+        "expo-video",
+        {
+          "supportsBackgroundPlayback": false,
+          "supportsPictureInPicture": false
+        }
+      ],
       "expo-notifications"
     ],
     "experiments": {

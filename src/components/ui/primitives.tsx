@@ -262,6 +262,8 @@ export function ProgressBar({ value, height = 8, trackColor, fillColor }: Progre
   const [renderedPct, setRenderedPct] = React.useState(0);
 
   React.useEffect(() => {
+    let dispose = () => {};
+    const frame = requestAnimationFrame(() => {
     setRenderedPct(0);
     const progress = new Animated.Value(0);
     const id = progress.addListener(({ value: v }) => setRenderedPct(v));
@@ -271,7 +273,9 @@ export function ProgressBar({ value, height = 8, trackColor, fillColor }: Progre
       easing: Easing.out(Easing.cubic),
       useNativeDriver: false,
     }).start();
-    return () => progress.removeListener(id);
+    dispose = () => { progress.stopAnimation(); progress.removeListener(id); };
+    });
+    return () => { cancelAnimationFrame(frame); dispose(); };
   }, [pct]);
 
   return (

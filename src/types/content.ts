@@ -171,6 +171,8 @@ export function questionPoints(question: Pick<Question, 'points'>): number {
 
 /** A media asset referenced by a question's mediaId, keyed by id in ContentBundle.media. */
 export interface MediaAsset {
+  /** Assigned by the app when resolving a country package. */
+  countryCode?: import('./country').CountryCode;
   id: string;
   type: 'image' | 'video';
   url: string;

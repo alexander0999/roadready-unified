@@ -2,12 +2,15 @@ import Constants from 'expo-constants';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import React from 'react';
+import { ActivityIndicator, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { EVENTS, initAnalytics, setUserProperties, track } from '@/features/analytics/analytics';
 import { ContentProvider } from '@/store/ContentProvider';
-import { ProgressProvider } from '@/store/ProgressProvider';
+import { ProgressProvider, useProgress } from '@/store/ProgressProvider';
+import { Button, Txt } from '@/components/ui/primitives';
+import { useT } from '@/features/i18n/useT';
 import { SettingsProvider, useSettings } from '@/store/SettingsProvider';
 import { SubscriptionProvider, useSubscription } from '@/store/SubscriptionProvider';
 import { ThemeProvider, useTheme } from '@/theme/ThemeProvider';
@@ -41,11 +44,11 @@ function AnalyticsIdentity() {
  * RootLayout, which cannot call useSettings.
  */
 function ThemedApp() {
-  const { themeMode } = useSettings();
+  const { themeMode, countryCode } = useSettings();
   return (
     <ThemeProvider mode={themeMode}>
       <SubscriptionProvider>
-        <ProgressProvider>
+        <ProgressProvider key={countryCode}>
           <ContentProvider>
             <RootStack />
           </ContentProvider>
@@ -57,6 +60,12 @@ function ThemedApp() {
 
 function RootStack() {
   const t = useTheme();
+  const tr = useT();
+  const settings = useSettings();
+  const progress = useProgress();
+  const subscription = useSubscription();
+  const waiting = !settings.ready || !progress.ready || !subscription.ready;
+  const failed = settings.storageError || progress.storageError;
   return (
     <>
       <AnalyticsIdentity />
@@ -98,6 +107,16 @@ function RootStack() {
           options={{ presentation: 'transparentModal', animation: 'fade_from_bottom' }}
         />
       </Stack>
+      {waiting ? <View accessibilityViewIsModal style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0,
+        zIndex: 1000, backgroundColor: t.colors.bg, justifyContent: 'center', padding: 28, gap: 20,
+      }}>
+        {failed ? null : <ActivityIndicator color={t.colors.accent} size="large" />}
+        <Txt align="center" size={15} lineHeight={22}>{tr(failed ? 'storage.failed' : 'storage.loading')}</Txt>
+        {failed ? <Button label={tr('content.retry')} onPress={() => {
+          if (settings.storageError) settings.retryStorage();
+          if (progress.storageError) progress.retryStorage();
+        }} /> : null}
+      </View> : null}
     </>
   );
 }

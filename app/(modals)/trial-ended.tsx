@@ -3,7 +3,7 @@ import React from 'react';
 import { Linking, StyleSheet, View } from 'react-native';
 
 import { useCardShadow } from '@/components/settings/SettingsSection';
-import { PLAN_PRICE } from '@/components/settings/plan';
+import { useSubscription } from '@/store/SubscriptionProvider';
 import { Icon } from '@/components/ui/Icon';
 import { Button, Row, Screen, ScreenScroll, Txt } from '@/components/ui/primitives';
 import { PRIVACY_POLICY_URL, TERMS_OF_USE_URL } from '@/constants/legal';
@@ -42,6 +42,7 @@ export default function TrialEndedModal() {
   const tr = useT();
   const router = useRouter();
   const shadow = useCardShadow();
+  const { prices } = useSubscription();
   // Rebuilt when the language changes, which is why it is no longer a
   // module-level constant: the rows carry translated labels now.
   const rows = React.useMemo(() => comparison(tr), [tr]);
@@ -149,7 +150,7 @@ export default function TrialEndedModal() {
         <View style={{ flex: 1 }} />
 
         <View style={{ gap: 10 }}>
-          <Button label={tr('trial.subscribe', { price: PLAN_PRICE.monthly })} icon="gem" onPress={onSubscribe} />
+          <Button label={tr('trial.subscribe', { price: prices.monthly ?? '—' })} icon="gem" onPress={onSubscribe} />
           <Button label={tr('trial.continueFree')} variant="ghost" onPress={() => router.back()} />
           {/* App Review wants both documents reachable from every purchase
               surface, not just mentioned — the two spans are tappable. */}

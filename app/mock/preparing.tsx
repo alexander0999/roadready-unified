@@ -1,3 +1,4 @@
+import { useSettings } from '@/store/SettingsProvider';
 import { useRouter } from 'expo-router';
 import React from 'react';
 import { View } from 'react-native';
@@ -26,41 +27,32 @@ const MIN_VISIBLE_MS = 1200;
  */
 export default function MockPreparingScreen() {
   const t = useTheme();
+  const { countryCode } = useSettings();
   const tr = useT();
   const router = useRouter();
   const { country, mockQuestions } = useContent();
   const [progress, setProgress] = React.useState<PreloadProgress>({ total: 0, done: 0, failed: 0 });
   // Drawn once, on mount. Kept in a ref so a re-render (every progress tick)
   // does not shuffle a new paper.
-  const questionsRef = React.useRef<ReturnType<typeof mockQuestions> | null>(null);
-  if (questionsRef.current === null) questionsRef.current = mockQuestions();
-  const cancelled = React.useRef(false);
-
+  const [paper] = React.useState(() => ({ questions: mockQuestions(), countryCode,
+    config: JSON.parse(JSON.stringify(country.mockTest)) as typeof country.mockTest }));
   React.useEffect(() => {
-    const questions = questionsRef.current ?? [];
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    if (!paper.questions.length) { router.replace('/mock/setup'); return; }
     const startedAt = Date.now();
-
-    void preloadQuestionMedia(questions, setProgress).then((result) => {
-      const wait = Math.max(0, MIN_VISIBLE_MS - (Date.now() - startedAt));
-      setTimeout(() => {
-        if (cancelled.current) return;
-        mockSession.start(questions, country.mockTest);
-        track(EVENTS.mockTestStarted, {
-          time_limit_minutes: country.mockTest.timeLimitMinutes,
-          media_preloaded: result.total - result.failed,
-          media_failed: result.failed,
-        });
-        // replace(): the running exam must not be escapable with a back swipe,
-        // and this screen must not be in the stack behind it either.
+    void preloadQuestionMedia(paper.questions, setProgress).then((result) => {
+      if (cancelled) return;
+      timer = setTimeout(() => {
+        if (cancelled) return;
+        mockSession.start(paper.questions, paper.config, paper.countryCode);
+        track(EVENTS.mockTestStarted, { time_limit_minutes: paper.config.timeLimitMinutes,
+          media_preloaded: result.total - result.failed, media_failed: result.failed });
         router.replace('/mock/run');
-      }, wait);
+      }, Math.max(0, MIN_VISIBLE_MS - (Date.now() - startedAt)));
     });
-
-    return () => {
-      cancelled.current = true;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once per mount, by design
-  }, []);
+    return () => { cancelled = true; clearTimeout(timer); };
+  }, [paper, router]);
 
   const ratio = progress.total ? progress.done / progress.total : 1;
   const status =
@@ -97,7 +89,6 @@ export default function MockPreparingScreen() {
           variant="ghost"
           fullWidth={false}
           onPress={() => {
-            cancelled.current = true;
             router.back();
           }}
         />

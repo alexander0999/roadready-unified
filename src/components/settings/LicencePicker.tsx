@@ -3,9 +3,9 @@ import { Pressable, StyleSheet, View } from 'react-native';
 
 import { Icon } from '@/components/ui/Icon';
 import { Txt } from '@/components/ui/primitives';
-import { LICENCE_CATEGORIES, LICENCE_GROUPS, pickableLicences, type LicenceGroup } from '@/constants/licences';
-import { DEMO_BUNDLE } from '@/data/demo-bundle';
-import { remoteContentStore } from '@/data/remoteContent';
+import { licenceCategories, LICENCE_GROUPS, pickableLicences, type LicenceGroup } from '@/constants/licences';
+import { useCountryBundle } from '@/features/content/useCountryBundle';
+import { useSettings } from '@/store/SettingsProvider';
 import type { StringKey } from '@/features/i18n/strings';
 import { useT } from '@/features/i18n/useT';
 import { useTheme } from '@/theme/ThemeProvider';
@@ -26,13 +26,10 @@ export function LicencePicker({ selected, onSelect }: LicencePickerProps) {
   const t = useTheme();
   const tr = useT();
 
-  const contentVersion = React.useSyncExternalStore(remoteContentStore.subscribe, remoteContentStore.getVersion);
-  const counts = React.useMemo(
-    () => countByLicence(DEMO_BUNDLE.questions),
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- contentVersion is the bundle's change signal
-    [contentVersion],
-  );
-  const pickable = pickableLicences(selected);
+  const { countryCode } = useSettings();
+  const { payload } = useCountryBundle();
+  const counts = countByLicence(payload.questions, countryCode);
+  const pickable = pickableLicences(selected, countryCode);
 
   return (
     <>
@@ -114,9 +111,9 @@ function licenceKey(code: string): StringKey {
 }
 
 /** How many catalogue questions each category is asked; the picker shows it per row. */
-function countByLicence(questions: Question[]): Record<string, number> {
+function countByLicence(questions: Question[], country: Parameters<typeof licenceCategories>[0]): Record<string, number> {
   const counts: Record<string, number> = {};
-  for (const licence of LICENCE_CATEGORIES) {
+  for (const licence of licenceCategories(country)) {
     counts[licence.code] = questions.filter((q) => questionAppliesTo(q, licence.code)).length;
   }
   return counts;

@@ -2,21 +2,6 @@ import type { Translate } from '@/features/i18n/translate';
 import type { Plan, SubscriptionState } from '@/store/SubscriptionProvider';
 
 /**
- * Display prices. The store is the source of truth at runtime — react-native-iap's
- * `fetchProducts` returns localised, tax-adjusted strings (ADR-012) — so these are
- * the fallback shown before the product list resolves, not the prices we charge.
- * TODO: replace with the localised price once real product IDs exist.
- */
-export const PLAN_PRICE: Record<Plan, string> = {
-  // Placeholder złoty prices until the App Store Connect products exist —
-  // in the band the Polish competitors sit in (GO 29 zł/month, Jezak 29.99 zł
-  // one-off). The British figures that were here would have read as a
-  // foreign app the moment anyone opened Settings.
-  monthly: '24,99 zł',
-  yearly: '89,99 zł',
-};
-
-/**
  * Everything below takes the translator rather than reading one.
  *
  * This is a plain module, not a component, so it cannot call useT() — and the
@@ -36,7 +21,7 @@ export function planName(plan: Plan, tr: Translate): string {
 }
 
 /** "Pro Monthly · 24,99 zł", "Free trial", "Free" — the Current plan row value. */
-export function planLabel(state: SubscriptionState, tr: Translate): string {
+export function planLabel(state: SubscriptionState, tr: Translate, prices: Partial<Record<Plan, string>> = {}): string {
   switch (state.status) {
     case 'trial':
       return tr('sub.statusTrial');
@@ -44,7 +29,9 @@ export function planLabel(state: SubscriptionState, tr: Translate): string {
       // Bare "Pro" is the product name, the same word in all seven catalogues,
       // so it is the one string here that stays a literal.
       return state.plan
-        ? tr('sub.statusActive', { plan: planName(state.plan, tr), price: PLAN_PRICE[state.plan] })
+        ? prices[state.plan]
+          ? tr('sub.statusActive', { plan: planName(state.plan, tr), price: prices[state.plan]! })
+          : `Pro ${planName(state.plan, tr)}`
         : 'Pro';
     case 'expired':
       return tr('sub.statusExpired');

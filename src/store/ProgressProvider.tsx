@@ -1,11 +1,12 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 
-import { DEMO_BUNDLE } from '@/data/demo-bundle';
-import { remoteContentStore } from '@/data/remoteContent';
+import { useCountryBundle } from '@/features/content/useCountryBundle';
+import { countryProgressKey, readCountryProgress } from '@/features/progress/countryProgress';
+import type { ContentBundle } from '@/types/content';
 import { LESSON_SIZE, XP_PER_CORRECT, DAILY_GOAL_LESSONS } from '@/constants/rules';
 import { questionAppliesTo } from '@/types/content';
 import { useSettings } from './SettingsProvider';
-import { KEYS, load, save } from './storage';
+import { loadStrict, saveStrict } from './storage';
 
 export interface QuestionProgress {
   attempts: number;
@@ -98,6 +99,8 @@ export interface TopicStats {
 
 interface ProgressContextValue {
   ready: boolean;
+  storageError: boolean;
+  retryStorage: () => void;
   state: ProgressState;
   todayKey: string;
   lessonsToday: number;
@@ -177,23 +180,23 @@ function withActivityToday(prev: ProgressState): Pick<ProgressState, 'streakDays
 }
 
 /** Whether every lesson in a topic has been completed, per topicStats' own math. */
-function isTopicComplete(s: ProgressState, topicId: string): boolean {
-  const total = DEMO_BUNDLE.questions.filter((q) => q.topicId === topicId).length;
+function isTopicComplete(s: ProgressState, topicId: string, bundle: ContentBundle): boolean {
+  const total = bundle.questions.filter((q) => q.topicId === topicId).length;
   if (total === 0) return false;
   const totalLessons = Math.max(1, Math.ceil(total / LESSON_SIZE));
   const completedLessons = Math.min(s.lessons[topicId] ?? 0, totalLessons);
   return completedLessons >= totalLessons;
 }
 
-const ACHIEVEMENTS: { id: string; test: (s: ProgressState) => boolean }[] = [
+const ACHIEVEMENTS: { id: string; test: (s: ProgressState, bundle: ContentBundle) => boolean }[] = [
   { id: 'first-lesson', test: (s) => Object.values(s.lessons).reduce((a, b) => a + b, 0) >= 1 },
   { id: 'streak-5', test: (s) => s.streakDays >= 5 },
   { id: 'questions-100', test: (s) => Object.values(s.questions).filter((q) => q.mastered).length >= 100 },
   { id: 'mock-passed', test: (s) => s.mockAttempts.some((m) => m.passed) },
   { id: 'streak-14', test: (s) => s.streakDays >= 14 },
   { id: 'xp-500', test: (s) => s.totalXp >= 500 },
-  { id: 'topic-master', test: (s) => DEMO_BUNDLE.topics.some((t) => isTopicComplete(s, t.id)) },
-  { id: 'road-ready', test: (s) => DEMO_BUNDLE.topics.every((t) => isTopicComplete(s, t.id)) },
+  { id: 'topic-master', test: (s, bundle) => bundle.topics.some((t) => isTopicComplete(s, t.id, bundle)) },
+  { id: 'road-ready', test: (s, bundle) => bundle.topics.every((t) => isTopicComplete(s, t.id, bundle)) },
   { id: 'fifty-correct', test: (s) => Object.values(s.questions).reduce((a, q) => a + q.correct, 0) >= 50 },
   { id: 'mock-x3', test: (s) => s.mockAttempts.length >= 3 },
 ];
@@ -207,9 +210,9 @@ const ACHIEVEMENTS: { id: string; test: (s: ProgressState) => boolean }[] = [
  * recordAnswer) would sit true forever without ever being detected, since
  * nothing else re-runs the check.
  */
-function checkAchievements(next: ProgressState): { state: ProgressState; newAchievements: string[] } {
+function checkAchievements(next: ProgressState, bundle: ContentBundle): { state: ProgressState; newAchievements: string[] } {
   const newAchievements = ACHIEVEMENTS.filter(
-    (a) => !next.achievements.includes(a.id) && a.test(next),
+    (a) => !next.achievements.includes(a.id) && a.test(next, bundle),
   ).map((a) => a.id);
   if (!newAchievements.length) return { state: next, newAchievements };
   return { state: { ...next, achievements: [...next.achievements, ...newAchievements] }, newAchievements };
@@ -220,15 +223,12 @@ export function ProgressProvider({ children }: { children: React.ReactNode }) {
   // over the bank for the learner's licence, the same list ContentProvider
   // serves questions from. Counting the whole catalogue would show a car
   // candidate "0 of 900" in a section where only 300 questions are theirs.
-  const { licenceCategory } = useSettings();
-  // Same trick as ContentProvider: the bundle is mutated in place when
-  // published content lands, and this is what makes the memo below notice.
-  const contentVersion = React.useSyncExternalStore(
-    remoteContentStore.subscribe,
-    remoteContentStore.getVersion,
-  );
+  const { licenceCategory, countryCode, ready: settingsReady } = useSettings();
+  const { payload: bundle } = useCountryBundle();
   const [state, setState] = useState<ProgressState>(EMPTY);
   const [ready, setReady] = useState(false);
+  const [storageError, setStorageError] = useState(false);
+  const [loadAttempt, setLoadAttempt] = useState(0);
   // The single source of truth every mutator (recordAnswer, completeLesson,
   // recordMockAttempt) reads its `prev` from and writes its `next` back to,
   // instead of the setState updater form. They need to compose reliably when
@@ -240,23 +240,39 @@ export function ProgressProvider({ children }: { children: React.ReactNode }) {
   // catch-all for state set outside these mutators, like the initial load()
   // below.
   const stateRef = React.useRef(state);
+  const failedWrite = React.useRef(false);
   useEffect(() => {
     stateRef.current = state;
   }, [state]);
 
   useEffect(() => {
-    load<ProgressState>(KEYS.progress, EMPTY).then((s) => {
-      const loaded = { ...EMPTY, ...s };
+    if (!settingsReady) return;
+    let cancelled = false;
+    readCountryProgress({ read: loadStrict, write: saveStrict }, countryCode, EMPTY).then((saved) => {
+      if (cancelled) return;
+      if (!saved || typeof saved !== 'object' || (saved.questions !== undefined &&
+        (typeof saved.questions !== 'object' || Array.isArray(saved.questions)))) throw new Error('Invalid saved progress');
+      const loaded = { ...EMPTY, ...saved };
       stateRef.current = loaded;
       setState(loaded);
+      setStorageError(false);
       setReady(true);
-    });
-  }, []);
-
+    }).catch(() => { if (!cancelled) setStorageError(true); });
+    return () => { cancelled = true; };
+  }, [countryCode, settingsReady, loadAttempt]);
+  const retryStorage = useCallback(() => {
+    if (failedWrite.current) {
+      void saveStrict(countryProgressKey(countryCode), stateRef.current).then(() => {
+        failedWrite.current = false; setStorageError(false); setReady(true);
+      }).catch(() => setStorageError(true));
+    } else { setStorageError(false); setLoadAttempt((n) => n + 1); }
+  }, [countryCode]);
   const persist = useCallback((next: ProgressState) => {
-    void save(KEYS.progress, next);
+    void saveStrict(countryProgressKey(countryCode), next).then(() => {
+      if (failedWrite.current) { failedWrite.current = false; setStorageError(false); setReady(true); }
+    }).catch(() => { failedWrite.current = true; setStorageError(true); setReady(false); });
     return next;
-  }, []);
+  }, [countryCode]);
 
   const recordAnswer = useCallback(
     (questionId: string, correct: boolean): { xp: number; newAchievements: string[] } => {
@@ -295,12 +311,12 @@ export function ProgressProvider({ children }: { children: React.ReactNode }) {
         questions: { ...prev.questions, [questionId]: updated },
       };
 
-      const { state: withAchievements, newAchievements } = checkAchievements(next);
+      const { state: withAchievements, newAchievements } = checkAchievements(next, bundle);
       stateRef.current = withAchievements;
       setState(persist(withAchievements));
       return { xp: xpEarned, newAchievements };
     },
-    [persist],
+    [persist, bundle],
   );
 
   const completeLesson = useCallback(
@@ -322,13 +338,13 @@ export function ProgressProvider({ children }: { children: React.ReactNode }) {
         daily: { ...prev.daily, [today]: { lessons: lessonsToday, xp: todayEntry.xp + xp } },
       };
 
-      const { state: withAchievements, newAchievements } = checkAchievements(next);
+      const { state: withAchievements, newAchievements } = checkAchievements(next, bundle);
       stateRef.current = withAchievements;
       setState(persist(withAchievements));
 
       return { xp, newAchievements };
     },
-    [persist],
+    [persist, bundle],
   );
 
   const recordMockAttempt = useCallback(
@@ -339,13 +355,13 @@ export function ProgressProvider({ children }: { children: React.ReactNode }) {
         ...withActivityToday(prev),
         mockAttempts: [attempt, ...prev.mockAttempts].slice(0, 20),
       };
-      const { state: withAchievements, newAchievements } = checkAchievements(next);
+      const { state: withAchievements, newAchievements } = checkAchievements(next, bundle);
       stateRef.current = withAchievements;
       setState(persist(withAchievements));
 
       return { newAchievements };
     },
-    [persist],
+    [persist, bundle],
   );
 
   const recordPracticeSession = useCallback(() => {
@@ -356,11 +372,11 @@ export function ProgressProvider({ children }: { children: React.ReactNode }) {
       return { newAchievements: [] };
     }
     // streak-5 / streak-14 can unlock here.
-    const { state: withAchievements, newAchievements } = checkAchievements(next);
+    const { state: withAchievements, newAchievements } = checkAchievements(next, bundle);
     stateRef.current = withAchievements;
     setState(persist(withAchievements));
     return { newAchievements };
-  }, [persist]);
+  }, [persist, bundle]);
 
   const toggleSaved = useCallback(
     (questionId: string): boolean => {
@@ -394,7 +410,7 @@ export function ProgressProvider({ children }: { children: React.ReactNode }) {
   }, [persist]);
 
   const value = useMemo<ProgressContextValue>(() => {
-    const bank = DEMO_BUNDLE.questions.filter((q) => questionAppliesTo(q, licenceCategory));
+    const bank = bundle.questions.filter((q) => questionAppliesTo(q, licenceCategory));
     const today = dayKey();
     const todayEntry = state.daily[today] ?? { lessons: 0, xp: 0 };
     const questionEntries = Object.values(state.questions);
@@ -447,7 +463,7 @@ export function ProgressProvider({ children }: { children: React.ReactNode }) {
     };
 
     const allStats = () =>
-      DEMO_BUNDLE.topics.filter((t) => bank.some((q) => q.topicId === t.id)).map((t) => topicStats(t.id));
+      bundle.topics.filter((t) => bank.some((q) => q.topicId === t.id)).map((t) => topicStats(t.id));
     const stats = allStats();
     // Deliberately no fallback to "any unlocked topic" here: topic 0 is
     // always unlocked, so that fallback silently returned it once every
@@ -459,6 +475,8 @@ export function ProgressProvider({ children }: { children: React.ReactNode }) {
 
     return {
       ready,
+      storageError,
+      retryStorage,
       state,
       todayKey: today,
       lessonsToday: todayEntry.lessons,
@@ -487,8 +505,7 @@ export function ProgressProvider({ children }: { children: React.ReactNode }) {
       toggleSaved,
       reset,
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- contentVersion is the bundle's change signal
-  }, [state, ready, licenceCategory, contentVersion, recordAnswer, completeLesson, recordMockAttempt, recordPracticeSession, toggleSaved, reset]);
+  }, [state, ready, storageError, retryStorage, licenceCategory, bundle, recordAnswer, completeLesson, recordMockAttempt, recordPracticeSession, toggleSaved, reset]);
 
   return <ProgressContext.Provider value={value}>{children}</ProgressContext.Provider>;
 }

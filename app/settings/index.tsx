@@ -118,7 +118,6 @@ export default function SettingsScreen() {
   // Local draft so dragging feels instant; the store only writes once the
   // finger lifts (see Slider's onSlidingComplete), not on every pixel moved.
   const [voiceSpeedDraft, setVoiceSpeedDraft] = React.useState(settings.voiceSpeed);
-  React.useEffect(() => setVoiceSpeedDraft(settings.voiceSpeed), [settings.voiceSpeed]);
 
   return (
     <Screen>
@@ -303,7 +302,7 @@ export default function SettingsScreen() {
             icon="gem"
             iconColor={t.colors.amberDark}
           >
-            <SettingsRow label={tr('settings.row.currentPlan')} value={planLabel(subscription.state, tr)} />
+            <SettingsRow label={tr('settings.row.currentPlan')} value={planLabel(subscription.state, tr, subscription.prices)} />
             <SettingsRow
               label={tr('settings.row.renewalDate')}
               value={formatDate(subscription.state.renewsAt, dateLocale)}

@@ -35,7 +35,7 @@ workflows:
     environment:
       groups:
         - app_store_vars
-      node: 20.11.1
+      node: 22
       xcode: latest
       cocoapods: default
       vars:
@@ -122,16 +122,28 @@ workflows:
       - name: Install dependencies
         script: npm ci
 
+      - name: Check country isolation and migrations
+        script: npm test
+
+      - name: Work around ExpoModulesJSI quiet build errors on Xcode 27
+        script: python3 scripts/patch-expo-jsi-xcode27.py
+
       - name: Typecheck
         # Cheap, and it catches the class of breakage that otherwise costs a
         # 30-minute build to discover.
         script: ./node_modules/.bin/tsc --noEmit
+
+      - name: Lint
+        script: npm run lint
 
       - name: Generate the native iOS project
         # Expo managed project: there is no ios/ directory in the repository,
         # it is produced here and thrown away afterwards. A workflow that skips
         # this fails at the first Xcode command.
         script: npx expo prebuild --platform ios --clean --no-install
+
+      - name: Check generated iOS background modes
+        script: python3 scripts/check-ios-background-modes.py ios/*/Info.plist
 
       - name: Install CocoaPods
         # React-Core-prebuilt is a ~94 MB download from Maven Central. A dropped
@@ -197,6 +209,9 @@ workflows:
             tail -80 "$f"
           done
           exit 1
+
+      - name: Check archived iOS background modes
+        script: python3 scripts/check-ios-background-modes.py build/ios/ipa/*.ipa
 
     artifacts:
       - build/ios/ipa/*.ipa

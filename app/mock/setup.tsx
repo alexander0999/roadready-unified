@@ -20,7 +20,7 @@ export default function MockSetupScreen() {
   const t = useTheme();
   const tr = useT();
   const router = useRouter();
-  const { country } = useContent();
+  const { country, canStartMock, refreshContent } = useContent();
   const progress = useProgress();
   const { localeName, questionLocaleName, translationEnabled } = useSettings();
   const { can } = useSubscription();
@@ -195,7 +195,8 @@ export default function MockSetupScreen() {
       </ScreenScroll>
 
       <View style={{ paddingHorizontal: 20, paddingTop: 14, paddingBottom: 20 }}>
-        <Button label={tr('mock.start')} onPress={start} />
+        {!canStartMock ? <View style={{ gap: 8, marginBottom: 14 }}><Txt size={13} color={t.colors.textSecondary}>{tr('content.examIncomplete')}</Txt><Button label={tr('content.retry')} onPress={refreshContent} /></View> : null}
+        <Button label={tr('mock.start')} onPress={start} disabled={!canStartMock} />
       </View>
     </Screen>
   );

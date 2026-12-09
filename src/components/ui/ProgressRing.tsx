@@ -36,7 +36,7 @@ export function ProgressRing({
   // target) — the ring must still read as "done", never "5/3".
   const clampedCurrent = current !== undefined && max !== undefined ? Math.min(current, max) : current;
 
-  const progress = React.useRef(new Animated.Value(0)).current;
+  const [progress] = React.useState(() => new Animated.Value(0));
   // Plain state (not an Animated-wrapped SVG node) drives the stroke, so no
   // `Animated.createAnimatedComponent` is needed here — that wrapper injects
   // a `collapsable` prop meant for RN Views, which react-native-web then
@@ -51,6 +51,8 @@ export function ProgressRing({
   const isFocused = useIsFocused();
 
   React.useEffect(() => {
+    let dispose = () => {};
+    const frame = requestAnimationFrame(() => {
     if (!isFocused) return;
 
     progress.setValue(0);
@@ -77,8 +79,11 @@ export function ProgressRing({
       }
     });
 
-    return () => progress.removeListener(listenerId);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    dispose = () => { progress.stopAnimation(); progress.removeListener(listenerId); };
+
+    });
+    return () => { cancelAnimationFrame(frame); dispose(); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- animation restarts on the displayed target
   }, [pct, clampedCurrent, max, isFocused]);
 
   const strokeDashoffset = circumference * (1 - renderedPct);

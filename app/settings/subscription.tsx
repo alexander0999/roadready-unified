@@ -3,7 +3,7 @@ import React from 'react';
 import { Alert, Linking, Platform, Pressable, StyleSheet, View } from 'react-native';
 
 import { NavBar } from '@/components/settings/NavBar';
-import { formatDate, PLAN_PRICE, planLabel, planName, planPeriod } from '@/components/settings/plan';
+import { formatDate, planLabel, planName, planPeriod } from '@/components/settings/plan';
 import { useDateLocale, useT, type Translate } from '@/features/i18n/useT';
 import { SettingsRow } from '@/components/settings/SettingsRow';
 import { SettingsSection, useCardShadow } from '@/components/settings/SettingsSection';
@@ -100,6 +100,7 @@ export default function SubscriptionScreen() {
 
       <ScreenScroll style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: 40 }}>
         <View style={{ paddingHorizontal: 20, paddingTop: 8, gap: 22 }}>
+          <Txt size={13} color={t.colors.textSecondary} lineHeight={19}>{tr('pro.allCountries')}</Txt>
           {/* Current state */}
           <View
             style={[
@@ -117,7 +118,7 @@ export default function SubscriptionScreen() {
             <Row style={{ gap: 10 }}>
               <Icon name={isPro ? 'gem' : 'sprout'} size={22} color={isPro ? t.colors.amberDark : t.colors.textSecondary} />
               <Txt size={17} weight="700">
-                {planLabel(state, tr)}
+                {planLabel(state, tr, subscription.prices)}
               </Txt>
             </Row>
             <Txt size={13} color={t.colors.textSecondary} lineHeight={19}>
@@ -128,7 +129,7 @@ export default function SubscriptionScreen() {
           </View>
 
           <SettingsSection title={tr('subscription.details')} icon="gem" iconColor={t.colors.amberDark}>
-            <SettingsRow label={tr('settings.row.currentPlan')} value={planLabel(state, tr)} />
+            <SettingsRow label={tr('settings.row.currentPlan')} value={planLabel(state, tr, subscription.prices)} />
             <SettingsRow label={tr('settings.row.renewalDate')} value={formatDate(state.renewsAt, dateLocale)} last />
           </SettingsSection>
 
@@ -148,7 +149,7 @@ export default function SubscriptionScreen() {
                     accessibilityRole="button"
                     accessibilityLabel={tr('sub.planA11y', {
                       plan: planName(plan, tr),
-                      price: PLAN_PRICE[plan],
+                      price: subscription.prices[plan] ?? '—',
                       period: planPeriod(plan, tr),
                     })}
                     accessibilityState={{ selected: current }}
@@ -172,7 +173,7 @@ export default function SubscriptionScreen() {
                       {plan === 'monthly' ? 'Monthly' : 'Yearly'}
                     </Txt>
                     <Txt size={20} weight="700">
-                      {PLAN_PRICE[plan]}
+                      {subscription.prices[plan] ?? '—'}
                     </Txt>
                     <Txt size={11} color={t.colors.textSecondary}>
                       {current ? tr('sub.currentPlan') : planPeriod(plan, tr)}

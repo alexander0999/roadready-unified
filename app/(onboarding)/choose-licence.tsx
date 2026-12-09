@@ -3,6 +3,7 @@ import React from 'react';
 import { View } from 'react-native';
 
 import { LicencePicker } from '@/components/settings/LicencePicker';
+import { NavBar } from '@/components/settings/NavBar';
 import { Screen, ScreenScroll, Txt } from '@/components/ui/primitives';
 import { EVENTS, track } from '@/features/analytics/analytics';
 import { useT } from '@/features/i18n/useT';
@@ -23,16 +24,17 @@ export default function ChooseLicenceScreen() {
   const t = useTheme();
   const tr = useT();
   const router = useRouter();
-  const { licenceCategory, update } = useSettings();
+  const { licenceCategory, studySetupComplete, update } = useSettings();
 
   const select = (code: string) => {
     track(EVENTS.licenceChosen, { code });
     update({ licenceCategory: code, licenceChosen: true });
-    router.replace('/(tabs)');
+    router.replace(studySetupComplete ? '/(tabs)' : '/choose-languages');
   };
 
   return (
     <Screen edges={['top', 'bottom']}>
+      <NavBar title={tr('country.navTitle')} onAction={() => router.replace('/choose-country')} />
       <ScreenScroll
         style={{ flex: 1 }}
         contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 28, paddingBottom: 24, gap: 14 }}

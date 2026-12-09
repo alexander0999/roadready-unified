@@ -15,19 +15,8 @@
  */
 export const ONBOARDING_ENABLED = true;
 
-/**
- * The in-app country picker (onboarding step + Settings → Country + the
- * Learn tab's country pill).
- *
- * OFF (ADR-013): the product now ships one country per app build instead of
- * one app covering many countries — this build is Poland-only. `countryCode`
- * stays hardcoded to `'PL'` (see ONBOARDING_SKIP_DEFAULTS and
- * SettingsProvider's DEFAULTS). Unlike the other flags here, this one isn't
- * expected to flip back to `true` in this codebase — a second country means a
- * new app, not a re-enabled picker — but the screens stay in place in case
- * that changes.
- */
-export const COUNTRY_SELECTOR_ENABLED = false;
+/** Country selection is native and independent of hosted onboarding (ADR-016). */
+export const COUNTRY_SELECTOR_ENABLED = true;
 
 /**
  * Paywall and the free-tier limits that push users towards it.

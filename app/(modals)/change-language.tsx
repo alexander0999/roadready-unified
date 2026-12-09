@@ -27,7 +27,7 @@ export default function QuestionLanguageModal() {
   const t = useTheme();
   const tr = useT();
   const router = useRouter();
-  const { questionLocale, update } = useSettings();
+  const { countryCode, questionLocale, update } = useSettings();
 
   const select = (code: string) => {
     update({ questionLocale: code });
@@ -50,7 +50,7 @@ export default function QuestionLanguageModal() {
         </Txt>
 
         <View style={{ gap: 10 }}>
-          {examLocales().map((locale) => {
+          {examLocales(countryCode).map((locale) => {
             const selected = locale.code === questionLocale;
             return (
               <Pressable

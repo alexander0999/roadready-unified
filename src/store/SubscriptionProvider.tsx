@@ -33,6 +33,7 @@ interface SubscriptionContextValue {
   state: SubscriptionState;
   isPro: boolean;
   questionsLeftToday: number;
+  prices: Partial<Record<Plan, string>>;
   can: (feature: Feature) => boolean;
   /** Re-checks the store for existing purchases (ADR-002: no accounts, this
    *  is the only recovery path after a reinstall). */
@@ -55,7 +56,8 @@ export function SubscriptionProvider({ children }: { children: React.ReactNode }
   const [state, setState] = useState<SubscriptionState>(EMPTY);
   // Ready from the start when there is no SDK to wait for — see the effect
   // below.
-  const [ready, setReady] = useState(!BILLING_CONFIGURED);
+  const [ready, setReady] = useState(false);
+  const [prices, setPrices] = useState<Partial<Record<Plan, string>>>({});
 
   const persist = useCallback((next: SubscriptionState) => {
     void save(KEYS.subscription, next);
@@ -86,40 +88,36 @@ export function SubscriptionProvider({ children }: { children: React.ReactNode }
 
   useEffect(() => {
     let cancelled = false;
-
-    load<SubscriptionState>(KEYS.subscription, EMPTY).then((s) => {
-      if (!cancelled) setState({ ...EMPTY, ...s });
-    });
-
-    // No key yet (see BILLING_CONFIGURED): nothing to talk to, so the cached
-    // state is all there is. Configuring with the placeholder is not a no-op —
-    // the web SDK throws, the native ones log errors on every call.
-    if (!BILLING_CONFIGURED) {
-      return () => {
-        cancelled = true;
-      };
-    }
-
-    // Safe to call from every screen that mounts this provider — the SDK
-    // no-ops on a repeat configure() with the same key.
-    Purchases.configure({ apiKey: REVENUECAT_API_KEY });
-
-    const listener: CustomerInfoUpdateListener = (info) => applyCustomerInfo(info);
-    Purchases.addCustomerInfoUpdateListener(listener);
-
-    Purchases.getCustomerInfo()
-      .then(applyCustomerInfo)
-      .catch(() => {
-        // Offline on first launch, or the store account isn't signed in — keep
-        // whatever was cached locally.
-      })
-      .finally(() => {
-        if (!cancelled) setReady(true);
-      });
-
+    let listener: CustomerInfoUpdateListener | undefined;
+    void (async () => {
+      // Hydrate usage before the SDK can report entitlement changes. Otherwise
+      // a late cache read can overwrite verified access or today's usage.
+      const cached = await load<SubscriptionState>(KEYS.subscription, EMPTY);
+      if (cancelled) return;
+      setState({ ...EMPTY, ...cached });
+      setReady(true);
+      if (!BILLING_CONFIGURED) return;
+      Purchases.configure({ apiKey: REVENUECAT_API_KEY });
+      listener = (info) => { if (!cancelled) applyCustomerInfo(info); };
+      Purchases.addCustomerInfoUpdateListener(listener);
+      void Purchases.getCustomerInfo().then((info) => {
+        if (!cancelled) applyCustomerInfo(info);
+      }).catch(() => { /* Retain cached access when the store is unreachable. */ });
+      void Purchases.getOfferings().then((offerings) => {
+        if (cancelled) return;
+        const localized: Partial<Record<Plan, string>> = {};
+        for (const offering of Object.values(offerings.all)) {
+          for (const item of offering.availablePackages) {
+            const plan = skuToPlan(item.product.identifier);
+            if (plan) localized[plan] = item.product.priceString;
+          }
+        }
+        setPrices(localized);
+      }).catch(() => { /* Missing prices are shown without an invented currency. */ });
+    })().catch(() => { if (!cancelled) setReady(true); });
     return () => {
       cancelled = true;
-      Purchases.removeCustomerInfoUpdateListener(listener);
+      if (listener) Purchases.removeCustomerInfoUpdateListener(listener);
     };
   }, [applyCustomerInfo]);
 
@@ -160,6 +158,7 @@ export function SubscriptionProvider({ children }: { children: React.ReactNode }
       ready,
       state,
       isPro,
+      prices,
       questionsLeftToday: unlocked || cap === null ? Infinity : Math.max(0, cap - usedToday),
       can: (feature) => {
         if (feature === 'hazard') return unlocked && HAZARD_ENABLED;
@@ -178,7 +177,7 @@ export function SubscriptionProvider({ children }: { children: React.ReactNode }
       restore,
       countQuestion,
     };
-  }, [state, ready, restore, countQuestion]);
+  }, [state, ready, prices, restore, countQuestion]);
 
   return <SubscriptionContext.Provider value={value}>{children}</SubscriptionContext.Provider>;
 }

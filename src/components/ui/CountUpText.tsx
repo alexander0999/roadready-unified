@@ -19,9 +19,11 @@ interface CountUpTextProps {
 export function CountUpText({ value, suffix = '', duration = 900, size, weight = '700', color, celebrate }: CountUpTextProps) {
   const [display, setDisplay] = React.useState(0);
   const [burstActive, setBurstActive] = React.useState(false);
-  const progress = React.useRef(new Animated.Value(0)).current;
+  const [progress] = React.useState(() => new Animated.Value(0));
 
   React.useEffect(() => {
+    let dispose = () => {};
+    const frame = requestAnimationFrame(() => {
     progress.setValue(0);
     setDisplay(0);
     setBurstActive(false);
@@ -36,8 +38,11 @@ export function CountUpText({ value, suffix = '', duration = 900, size, weight =
       if (finished && celebrate) setBurstActive(true);
     });
 
-    return () => progress.removeListener(id);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    dispose = () => { progress.stopAnimation(); progress.removeListener(id); };
+
+    });
+    return () => { cancelAnimationFrame(frame); dispose(); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- animation restarts on the displayed target
   }, [value]);
 
   return (

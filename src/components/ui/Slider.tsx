@@ -51,26 +51,32 @@ export function Slider({
   // Re-read via ref so the PanResponder (created once) always calls the
   // latest handlers without needing to be rebuilt on every value change.
   const latest = React.useRef({ valueFromX, onValueChange, onSlidingComplete });
-  latest.current = { valueFromX, onValueChange, onSlidingComplete };
+  React.useLayoutEffect(() => { latest.current = { valueFromX, onValueChange, onSlidingComplete }; },
+    [valueFromX, onValueChange, onSlidingComplete]);
+  const changeAt = React.useCallback((x: number, complete: boolean) => {
+    const handlers = latest.current;
+    const next = handlers.valueFromX(x);
+    handlers.onValueChange(next);
+    if (complete) handlers.onSlidingComplete?.(next);
+  }, []);
 
   const panResponder = React.useMemo(
     () =>
+      // eslint-disable-next-line react-hooks/refs -- create stores gesture callbacks; it does not invoke them during render
       PanResponder.create({
         onStartShouldSetPanResponder: () => true,
         onMoveShouldSetPanResponder: () => true,
         onPanResponderGrant: (e) => {
-          latest.current.onValueChange(latest.current.valueFromX(e.nativeEvent.locationX));
+          changeAt(e.nativeEvent.locationX, false);
         },
         onPanResponderMove: (e) => {
-          latest.current.onValueChange(latest.current.valueFromX(e.nativeEvent.locationX));
+          changeAt(e.nativeEvent.locationX, false);
         },
         onPanResponderRelease: (e) => {
-          const next = latest.current.valueFromX(e.nativeEvent.locationX);
-          latest.current.onValueChange(next);
-          latest.current.onSlidingComplete?.(next);
+          changeAt(e.nativeEvent.locationX, true);
         },
       }),
-    [],
+    [changeAt],
   );
 
   const pct = (value - min) / (max - min);
@@ -162,10 +168,10 @@ export function Slider({
           width: THUMB_SIZE,
           height: THUMB_SIZE,
           borderRadius: THUMB_SIZE / 2,
-          backgroundColor: '#FFFFFF',
+          backgroundColor: t.colors.onBlue,
           borderWidth: 2,
           borderColor: t.colors.success,
-          shadowColor: '#000',
+          shadowColor: t.colors.blue900,
           shadowOffset: { width: 0, height: 1 },
           shadowOpacity: 0.15,
           shadowRadius: 2,

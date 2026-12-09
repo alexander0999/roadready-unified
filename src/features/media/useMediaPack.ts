@@ -4,6 +4,7 @@ import { Platform } from 'react-native';
 import { remoteContentStore } from '@/data/remoteContent';
 import { useSettings } from '@/store/SettingsProvider';
 import type { MediaAsset } from '@/types/content';
+import { mediaIdentity } from './mediaIdentity';
 import {
   cachedUri,
   deleteMediaPack,
@@ -23,8 +24,8 @@ export interface MediaPack {
 }
 
 export function useMediaPack(): MediaPack {
-  const status = React.useSyncExternalStore(mediaPackStore.subscribe, mediaPackStore.getSnapshot);
-  const { licenceCategory } = useSettings();
+  const { licenceCategory, countryCode } = useSettings();
+  const status = React.useSyncExternalStore(mediaPackStore.subscribe, () => mediaPackStore.getSnapshot(countryCode));
 
   // New content changes which assets the pack is supposed to hold, so the
   // counts have to be recomputed when content lands — not only on mount, or
@@ -35,16 +36,16 @@ export function useMediaPack(): MediaPack {
   );
 
   React.useEffect(() => {
-    refreshMediaStatus(licenceCategory);
-  }, [contentVersion, licenceCategory]);
+    refreshMediaStatus(licenceCategory, countryCode);
+  }, [contentVersion, licenceCategory, countryCode]);
 
   return React.useMemo(
     () => ({
       status,
-      download: () => void downloadMediaPack(licenceCategory),
-      remove: deleteMediaPack,
+      download: () => void downloadMediaPack(licenceCategory, countryCode),
+      remove: () => deleteMediaPack(countryCode),
     }),
-    [status, licenceCategory],
+    [status, licenceCategory, countryCode],
   );
 }
 
@@ -72,7 +73,8 @@ export function useMediaUri(asset: MediaAsset | null): string | null {
     let cancelled = false;
     void ensureAsset(asset).then((uri) => {
       if (cancelled) return;
-      setDownloaded((prev) => (prev[asset.id] ? prev : { ...prev, [asset.id]: uri ?? asset.url }));
+      const key = mediaIdentity(asset);
+      setDownloaded((prev) => (prev[key] ? prev : { ...prev, [key]: uri ?? asset.url }));
     });
     return () => {
       cancelled = true;
@@ -82,5 +84,5 @@ export function useMediaUri(asset: MediaAsset | null): string | null {
   if (!asset) return null;
   // The web build has no file system: stream, as before.
   if (Platform.OS === 'web') return asset.url;
-  return local ?? downloaded[asset.id] ?? null;
+  return local ?? downloaded[mediaIdentity(asset)] ?? null;
 }

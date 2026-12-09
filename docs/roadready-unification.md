@@ -9,8 +9,7 @@
   translation are independent choices.
 - Keep common navigation/components; country modules supply content, exam rules,
   relevant learning sections, and visual accents.
-- A single Pro subscription covering available countries is the proposed initial
-  offering. Preserve existing purchased access; verify store/RevenueCat configuration
+- A single Pro subscription covers the available countries in this app. Preserve existing purchased access; verify store/RevenueCat configuration
   and any users of the separate Italian app before deciding migration details.
 
 ## Work packages and acceptance criteria
@@ -48,5 +47,6 @@
 branch contains the evolving unified application. Remotes `source-pl` and `source-it`
 are for fetching/comparison. Development commits belong to the new repository only.
 
-The bootstrap does not combine runtime functionality, merge subscriptions across app
-identities, or change App Store Connect availability. Those are explicit later steps.
+The runtime integration is implemented; see `roadready-implementation.md` for verification
+and remaining native release checks. Subscriptions from the separate Italian bundle
+identity are not automatically merged. App Store Connect availability is unchanged.

@@ -28,6 +28,8 @@ export function Burst({ active, count = 10, colors, size = 5, distance = 30 }: B
   const [progress, setProgress] = React.useState(0);
 
   React.useEffect(() => {
+    let dispose = () => {};
+    const frame = requestAnimationFrame(() => {
     if (!active) return;
     const palette = colors ?? [t.colors.amber, t.colors.accent, t.colors.success];
     setParticles(
@@ -54,8 +56,11 @@ export function Burst({ active, count = 10, colors, size = 5, distance = 30 }: B
     // Also runs if the component unmounts (or `active` re-fires) before the
     // animation finishes — the `.start()` callback above only fires on
     // natural completion, not on an early unmount.
-    return () => anim.removeListener(id);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    dispose = () => { anim.stopAnimation(); anim.removeListener(id); };
+
+    });
+    return () => { cancelAnimationFrame(frame); dispose(); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- animation restarts on the displayed target
   }, [active]);
 
   if (!particles.length) return null;

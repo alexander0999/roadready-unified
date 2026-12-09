@@ -6,15 +6,16 @@ is stored on the device.
 
 ## Current status
 
-This repository is the starting point for unification, not a completed multi-country
-release. The working application is based on the Polish project. Italian code and
-its history are preserved in the `source/italy` branch for integration. Country
-selection, isolated progress, and Italian exam/content integration are pending.
+The unified implementation includes native country/category/language onboarding,
+independent Polish and Italian question banks and exam rules, country-scoped
+progress with legacy Polish migration, offline content/media isolation, and one
+existing Pro entitlement shared across countries. Signed iOS/device and store
+purchase verification remain release requirements; see [implementation and release checks](docs/roadready-implementation.md).
 
 The display name is RoadReady. Existing Polish bundle/package IDs, URL scheme,
 store products, and billing configuration are retained as the migration baseline;
 they must be reviewed before connecting this repository to a release pipeline.
-Publishing must wait until country switching and existing-user migration are tested.
+Automated switching and migration checks pass; validate the signed upgrade on a device before publishing.
 
 ## Sources
 
@@ -33,19 +34,17 @@ Use Node 22 and the locked dependencies:
 
 ```sh
 npm ci
+npm test
 npm run typecheck
 npm run lint
 npm start
 ```
 
-Native purchase/onboarding SDKs require a development or store build; a web preview
+Native purchase SDKs require a development or store build; a web preview
 does not validate native purchase, audio, or video behavior.
 
-## Integration order
+## Implementation and release
 
-1. Country registry and independent exam modules.
-2. Country-scoped persistence and migration of existing Polish progress.
-3. Independent content packages, caching, and safe country switching.
-4. Country selection, onboarding, and country-specific learning screens.
-5. Billing compatibility and restore-purchase verification.
-6. Regression tests, native builds, and App Store review preparation.
+See [completed work and release requirements](docs/roadready-implementation.md).
+The original country repositories remain unchanged. Separate Italian-app purchases
+are not automatically transferred between bundle IDs.

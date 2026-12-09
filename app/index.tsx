@@ -1,5 +1,5 @@
 import * as Haptics from 'expo-haptics';
-import { useRouter, type Href } from 'expo-router';
+import { useRouter } from 'expo-router';
 import React from 'react';
 import { Pressable, useWindowDimensions, View } from 'react-native';
 import Animated, {
@@ -13,11 +13,8 @@ import Animated, {
 } from 'react-native-reanimated';
 
 import { DecoLayer, DotGrid, type DecoItem } from '@/components/onboarding/Decor';
-import { ONBOARDING_CONFIGURED } from '@/constants/adapty';
-import { ONBOARDING_ENABLED, ONBOARDING_SKIP_DEFAULTS } from '@/constants/flags';
 import { Icon } from '@/components/ui/Icon';
 import { Txt } from '@/components/ui/primitives';
-import { afterOnboarding } from '@/features/onboarding/afterOnboarding';
 import { useSettings } from '@/store/SettingsProvider';
 import { useT } from '@/features/i18n/useT';
 import { useTheme } from '@/theme/ThemeProvider';
@@ -89,7 +86,7 @@ export default function SplashScreen() {
   const tr = useT();
   const router = useRouter();
   const { width, height } = useWindowDimensions();
-  const { ready, onboarded, licenceChosen, hasSeenSplash, update } = useSettings();
+  const { ready, countryChosen, studySetupComplete, licenceChosen, hasSeenSplash, update } = useSettings();
   const [exiting, setExiting] = React.useState(false);
 
   const ringScale = useSharedValue(1);
@@ -100,31 +97,11 @@ export default function SplashScreen() {
   const go = React.useCallback(() => {
     if (!ready) return;
 
-    // ONBOARDING_ENABLED off skips straight to the tabs, seeding the defaults
-    // onboarding would otherwise have collected via the Adapty flow. So does
-    // a build without Adapty keys (ONBOARDING_CONFIGURED): the funnel cannot
-    // load, and the debug screen it falls back to is not a first impression.
-    if (!ONBOARDING_ENABLED || !ONBOARDING_CONFIGURED) {
-      if (!onboarded) {
-        update({
-          onboarded: true,
-          countryCode: ONBOARDING_SKIP_DEFAULTS.countryCode,
-          localeCode: ONBOARDING_SKIP_DEFAULTS.localeCode,
-        });
-      }
-      router.replace(afterOnboarding(licenceChosen));
-      return;
-    }
-
-    if (onboarded) {
-      router.replace(afterOnboarding(licenceChosen));
-      return;
-    }
-    // Cast: expo-router's generated route types only include
-    // /adapty-onboarding after the dev server has run once against this new
-    // file (app/(onboarding)/adapty-onboarding.tsx) — harmless until then.
-    router.replace('/adapty-onboarding' as Href);
-  }, [ready, onboarded, licenceChosen, update, router]);
+    if (!countryChosen) { router.replace('/choose-country'); return; }
+    if (!licenceChosen) { router.replace('/choose-licence'); return; }
+    if (!studySetupComplete) { router.replace('/choose-languages'); return; }
+    router.replace('/(tabs)');
+  }, [ready, countryChosen, studySetupComplete, licenceChosen, router]);
 
   // Returning learners skip straight past the tap-to-continue gate — it
   // only needs to be seen once, on the very first cold start ever.
@@ -146,19 +123,19 @@ export default function SplashScreen() {
     update({ hasSeenSplash: true });
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
 
-    ringScale.value = withTiming(2.4, { duration: EXIT_MS, easing: Easing.out(Easing.cubic) });
-    ringFade.value = withTiming(0, { duration: EXIT_MS, easing: Easing.out(Easing.cubic) });
+    ringScale.set(withTiming(2.4, { duration: EXIT_MS, easing: Easing.out(Easing.cubic) }));
+    ringFade.set(withTiming(0, { duration: EXIT_MS, easing: Easing.out(Easing.cubic) }));
 
     // Quick tap-bounce, then the car surges toward the viewer.
-    carScale.value = withSequence(
+    carScale.set(withSequence(
       withTiming(1.15, { duration: 120, easing: Easing.out(Easing.quad) }),
       withTiming(6, { duration: EXIT_MS - 120, easing: Easing.in(Easing.cubic) }),
-    );
+    ));
 
-    screenOpacity.value = withDelay(
+    screenOpacity.set(withDelay(
       EXIT_MS - FADE_MS,
       withTiming(0, { duration: FADE_MS, easing: Easing.in(Easing.quad) }),
-    );
+    ));
 
     // Driven from JS rather than the worklet callback so navigation timing
     // is identical (and reliable) across native and web.

@@ -18,10 +18,10 @@ export { translate, type Translate };
  * reload, because the whole catalogue ships in the binary.
  */
 export function useT(): Translate {
-  const { uiLocaleCode } = useSettings();
+  const { uiLocaleCode, countryCode } = useSettings();
   return React.useCallback(
-    (key: StringKey, vars?: Record<string, string | number>) => translate(uiLocaleCode, key, vars),
-    [uiLocaleCode],
+    (key: StringKey, vars?: Record<string, string | number>) => translate(uiLocaleCode, key, vars, countryCode),
+    [uiLocaleCode, countryCode],
   );
 }
 

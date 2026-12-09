@@ -1,5 +1,5 @@
-import { CATALOGUES, EN, type StringKey } from './strings';
-import { FALLBACK_UI_LOCALE } from './locales';
+import { catalogueText, type StringKey } from './strings';
+import type { CountryCode } from '@/types/country';
 
 /**
  * Translation without React, and without a cycle.
@@ -30,9 +30,10 @@ export function translate(
   locale: string,
   key: StringKey,
   vars?: Record<string, string | number>,
+  country: CountryCode = 'PL',
 ): string {
   // English last, and unconditionally: a key with no translation yet reads in
   // English rather than as a blank or a raw dotted key.
-  const value = CATALOGUES[locale]?.[key] ?? CATALOGUES[FALLBACK_UI_LOCALE]?.[key] ?? EN[key];
+  const value = catalogueText(locale, key, country);
   return interpolate(value, vars);
 }

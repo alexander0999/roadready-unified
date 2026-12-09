@@ -4,11 +4,11 @@ import { AppState } from 'react-native';
 import { deviceUiLocale, findLocale, findUiLocale, isExamLanguage } from '@/features/i18n/locales';
 import { translate } from '@/features/i18n/translate';
 import { cancelDailyReminder, hasNotificationPermission, scheduleDailyReminder } from '@/features/notifications/reminders';
-import { KEYS, load, save } from './storage';
+import { KEYS, loadStrict, saveStrict } from './storage';
+import { applyCountrySettingsPatch, migrateCountrySettings, type CountrySettings } from '@/features/settings/countryPreferences';
 
-export interface Settings {
+export interface Settings extends CountrySettings {
   onboarded: boolean;
-  countryCode: string;
   /**
    * The language the questions themselves are shown in — one of the four the
    * exam can be sat in (see EXAM_LANGUAGES). This is the line on top of every
@@ -67,6 +67,9 @@ export interface Settings {
 const DEFAULTS: Settings = {
   onboarded: false,
   countryCode: 'PL',
+  countryChosen: false,
+  countryPreferences: {},
+  studySetupComplete: false,
   questionLocale: 'pl',
   localeCode: null,
   licenceCategory: 'B',
@@ -94,6 +97,8 @@ const DEFAULTS: Settings = {
 
 interface SettingsContextValue extends Settings {
   ready: boolean;
+  storageError: boolean;
+  retryStorage: () => void;
   update: (patch: Partial<Settings>) => void;
   reset: () => void;
   /** Convenience: a second language is selected, and it differs from the first. */
@@ -130,16 +135,12 @@ const SettingsContext = createContext<SettingsContextValue | null>(null);
  * first would give every blob a questionLocale and there would be nothing
  * left to recognise.
  */
-function migrate(stored: Partial<Settings>): Partial<Settings> {
-  if (stored.questionLocale === undefined && isExamLanguage(stored.localeCode)) {
-    return { ...stored, questionLocale: stored.localeCode!, localeCode: null };
-  }
-  return stored;
-}
-
 export function SettingsProvider({ children }: { children: React.ReactNode }) {
   const [settings, setSettings] = useState<Settings>(DEFAULTS);
   const [ready, setReady] = useState(false);
+  const [storageError, setStorageError] = useState(false);
+  const [loadAttempt, setLoadAttempt] = useState(0);
+  const settingsRef = useRef(DEFAULTS);
 
   // Midnight of the current day, kept in state rather than read during render.
   // The days-to-exam counter used to take Date.now() inside the memo below,
@@ -162,16 +163,33 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
   const readyRef = useRef(false);
   const pendingRef = useRef<Partial<Settings>>({});
 
+  const failedWrite = useRef(false);
+  const persistSettings = useCallback((next: Settings) => {
+    void saveStrict(KEYS.settings, next).then(() => {
+      if (failedWrite.current) { failedWrite.current = false; setStorageError(false); setReady(true); }
+    }).catch(() => { failedWrite.current = true; setStorageError(true); setReady(false); });
+  }, []);
+
   useEffect(() => {
-    load<Settings>(KEYS.settings, DEFAULTS).then((s) => {
-      const next = { ...DEFAULTS, ...migrate(s), ...pendingRef.current };
-      if (Object.keys(pendingRef.current).length) void save(KEYS.settings, next);
+    let cancelled = false;
+    loadStrict<Partial<Settings> | null>(KEYS.settings, null).then((stored) => {
+      if (cancelled) return;
+      const loaded = migrateCountrySettings(stored, DEFAULTS);
+      const next = applyCountrySettingsPatch(loaded, pendingRef.current);
+      if (Object.keys(pendingRef.current).length) persistSettings(next);
       pendingRef.current = {};
       readyRef.current = true;
+      settingsRef.current = next;
       setSettings(next);
+      setStorageError(false);
       setReady(true);
-    });
-  }, []);
+    }).catch(() => { if (!cancelled) setStorageError(true); });
+    return () => { cancelled = true; };
+  }, [loadAttempt, persistSettings]);
+  const retryStorage = useCallback(() => {
+    if (failedWrite.current) persistSettings(settingsRef.current);
+    else { setStorageError(false); setLoadAttempt((n) => n + 1); }
+  }, [persistSettings]);
 
   // Keeps the OS-scheduled notification in sync with the stored intent —
   // reruns on every relevant change, and once more on cold start in case the
@@ -200,24 +218,24 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
       setSettings((prev) => ({ ...prev, ...patch }));
       return;
     }
-    setSettings((prev) => {
-      const next = { ...prev, ...patch };
-      void save(KEYS.settings, next);
-      return next;
-    });
-  }, []);
+    const next = applyCountrySettingsPatch(settingsRef.current, patch);
+    settingsRef.current = next;
+    setSettings(next);
+    persistSettings(next);
+  }, [persistSettings]);
 
   const reset = useCallback(() => {
     const fresh = { ...DEFAULTS, firstLaunchAt: new Date().toISOString() };
+    settingsRef.current = fresh;
     setSettings(fresh);
-    void save(KEYS.settings, fresh);
-  }, []);
+    persistSettings(fresh);
+  }, [persistSettings]);
 
   const value = useMemo<SettingsContextValue>(() => {
-    const questionLocale = isExamLanguage(settings.questionLocale) ? settings.questionLocale : 'pl';
+    const questionLocale = isExamLanguage(settings.questionLocale, settings.countryCode) ? settings.questionLocale : (settings.countryCode === 'IT' ? 'it' : 'pl');
     // Only a language the exam cannot be sat in can be the second line: the
     // other three are shown alone, the way Polish always has been.
-    const locale = isExamLanguage(settings.localeCode) ? null : findLocale(settings.localeCode);
+    const locale = isExamLanguage(settings.localeCode, settings.countryCode) ? null : findLocale(settings.localeCode, settings.countryCode);
     const uiLocaleCode = settings.uiLocale ?? deviceUiLocale();
     let daysUntilExam: number | null = null;
     if (settings.examDate) {
@@ -232,6 +250,8 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
     return {
       ...settings,
       ready,
+      storageError,
+      retryStorage,
       // Derived, so no screen has to know the stored value can be empty.
       displayName: settings.displayName || translate(uiLocaleCode, 'profile.defaultName'),
       update,
@@ -242,14 +262,14 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
       // here so no screen has to know that rule.
       localeCode: locale?.code ?? null,
       translationEnabled: !!locale,
-      questionLocaleName: findLocale(questionLocale)?.nameNative ?? questionLocale,
+      questionLocaleName: findLocale(questionLocale, settings.countryCode)?.nameNative ?? questionLocale,
       localeDirection: locale?.direction ?? 'ltr',
       localeName: locale?.nameNative ?? '',
       uiLocaleCode,
       uiLocaleName: findUiLocale(uiLocaleCode)?.nameNative ?? uiLocaleCode,
       daysUntilExam,
     };
-  }, [settings, ready, update, reset, today]);
+  }, [settings, ready, storageError, retryStorage, update, reset, today]);
 
   return <SettingsContext.Provider value={value}>{children}</SettingsContext.Provider>;
 }
