@@ -1,152 +1,51 @@
 # RoadReady
 
-Кросс-платформенное приложение для подготовки к экзамену по теории вождения. Формат Duolingo: короткие уроки, мгновенная обратная связь, XP и серия дней. Ключевое отличие от конкурентов — вопросы показываются на английском **и на выбранном пользователем языке** одновременно, а страна и язык заложены как две независимые оси.
+One driving-theory preparation app with separate country modules, starting with
+Poland and Italy. The app does not require a RoadReady account; learning progress
+is stored on the device.
 
-Первый рынок — Великобритания, 9 языков перевода. Архитектура рассчитана на добавление новых стран без релиза приложения.
+## Current status
 
-Стек: Expo SDK 57 (React Native 0.86, New Architecture), expo-router, TypeScript strict.
+This repository is the starting point for unification, not a completed multi-country
+release. The working application is based on the Polish project. Italian code and
+its history are preserved in the `source/italy` branch for integration. Country
+selection, isolated progress, and Italian exam/content integration are pending.
 
----
+The display name is RoadReady. Existing Polish bundle/package IDs, URL scheme,
+store products, and billing configuration are retained as the migration baseline;
+they must be reviewed before connecting this repository to a release pipeline.
+Publishing must wait until country switching and existing-user migration are tested.
 
-## Быстрый старт
+## Sources
 
-Нужен Node 20.19.4 или новее (проверялось на 22.x) и npm.
+| Source | Snapshot commit | Preserved branch |
+| --- | --- | --- |
+| https://github.com/Pipi6901/roadready-pl | `12cf80ec7b228d8fde32f4f179dfd56e6606a45a` | `source/poland` |
+| https://github.com/Pipi6901/roadready-it | `3306e53011dd9cedade6f888b59b1b5c07882f46` | `source/italy` |
 
-```bash
-git clone https://github.com/alexander0999/roadready.git
-cd roadready
-npm install
-```
+Only committed GitHub source is included. Uncommitted changes in the original local
+project folders are not part of this repository.
 
-### Посмотреть в браузере — самый быстрый способ
+## Development
 
-```bash
-npx expo start --web
-```
+Read `CLAUDE.md`, `docs/00-decisions.md`, and `docs/roadready-unification.md` first.
+Use Node 22 and the locked dependencies:
 
-Откроется `http://localhost:8081`. Приложение свёрстано под мобильный экран, поэтому включите в devtools режим устройства (⌘⇧M в Chrome) и поставьте что-нибудь вроде iPhone 12 — иначе увидите растянутый на весь монитор макет.
-
-**Тёмная тема** переключается системной настройкой ОС либо в devtools: Rendering → Emulate CSS media feature prefers-color-scheme.
-
-Веб-режим — только для быстрого просмотра вёрстки и логики. Целевые платформы iOS и Android; часть нативного (тактильная отдача, видео, TTS) в браузере работает частично или не работает.
-
-### Посмотреть на телефоне
-
-```bash
+```sh
+npm ci
+npm run typecheck
+npm run lint
 npm start
 ```
 
-Отсканировать QR приложением Expo Go. Нативных модулей вне Expo SDK в проекте пока нет, так что dev-build не требуется.
+Native purchase/onboarding SDKs require a development or store build; a web preview
+does not validate native purchase, audio, or video behavior.
 
-### Проверки
+## Integration order
 
-```bash
-npm run typecheck   # tsc --noEmit, должен быть пустой вывод
-npm run lint
-```
-
----
-
-## Как обойти экраны
-
-Онбординг и пейволл **выключены флагами** (подключаются через Adapty позже), поэтому приложение стартует сразу с главной. Экраны никуда не делись — открываются по прямым ссылкам.
-
-| Экран | URL |
-|---|---|
-| Splash | `/` (сразу редиректит на главную) |
-| Welcome | `/welcome` |
-| Выбор страны | `/country` |
-| Выбор языка | `/language` |
-| Дата экзамена | `/goal` |
-| Пейволл | `/paywall` |
-| **Главная** | `/` (после редиректа) |
-| Карта тем | `/learn` |
-| Практика | `/practice` |
-| Профиль | `/profile` |
-| Тема | `/topic/road-signs` |
-| Урок | `/lesson/road-signs` |
-| Итоги урока | `/lesson/complete?topicId=road-signs&total=5&correct=4&xp=40` (без параметров покажет нули) |
-| Мок-тест | `/mock/setup` → `/mock/run` → `/mock/review` → `/mock/results` |
-| Быстрый тест | `/quiz` |
-| Работа над ошибками | `/weak-spots` |
-| Hazard Perception | `/hazard/1` (за флагом, покажет «Coming soon») |
-| Настройки | `/settings`, `/settings/subscription` |
-| Смена страны / языка | `/change-country`, `/change-language` |
-| Окончание триала | `/trial-ended` |
-| Достижение | `/achievement?id=first-lesson` |
-
-Идентификаторы тем: `road-signs`, `junctions`, `motorways`, `hazard-awareness`, `vehicle-safety`, `rules-of-the-road` и далее по списку в `src/data/demo-bundle.ts`.
-
-### Что стоит посмотреть в первую очередь
-
-1. **Двуязычный режим** — ради него всё и затевалось. Откройте `/change-language`, выберите Español или Polski, затем `/lesson/road-signs`: английский сверху крупнее, перевод под ним мельче. Переводы есть только для этих двух языков — остальные семь придут с бэкенда.
-2. **Урок целиком** — ответьте верно и неверно, посмотрите на панель обратной связи и начисление XP.
-3. **Мок-тест** — таймер, флажки, сетка проверки перед отправкой, результаты с разбивкой по темам.
-4. **Карта тем** `/learn` — последовательная разблокировка, пройдите первый урок и посмотрите, как откроется вторая тема.
-5. **Тёмная тема** на любом из экранов.
-
-### Сброс состояния
-
-Прогресс, настройки и подписка лежат в localStorage. Чтобы начать с чистого листа — в консоли браузера:
-
-```js
-localStorage.clear(); location.reload();
-```
-
-На устройстве — Settings → Reset progress.
-
-### Включить онбординг и пейволл
-
-Один файл — `src/constants/flags.ts`, поменять `false` на `true`. Все следствия расписаны в [11-feature-flags.md](docs/11-feature-flags.md).
-
----
-
-## Что внутри
-
-```
-app/            маршруты Expo Router — только композиция экранов
-src/
-  theme/        токены и провайдер темы
-  components/   ui/ — примитивы, остальное по областям
-  store/        провайдеры: настройки, прогресс, контент, подписка
-  features/     логика сценариев
-  constants/    продуктовые правила и фича-флаги
-  data/         демо-банк вопросов
-  types/        модель контента
-docs/           документация проекта
-docs/design-specs/   полное дерево узлов каждого экрана из макета
-```
-
-Контент сейчас — демо-банк: 48 собственных вопросов по Highway Code, 14 тем, переводы на испанский и польский. Реального банка DVSA в репозитории нет и быть не может до подписания лицензии.
-
----
-
-## Документация
-
-| Документ | О чём |
-|---|---|
-| [00-decisions.md](docs/00-decisions.md) | Принятые решения с обоснованием (ADR). Начинать отсюда |
-| [01-product-scope.md](docs/01-product-scope.md) | Объём MVP, продуктовые механики, расхождения с исходным ТЗ |
-| [02-architecture.md](docs/02-architecture.md) | Модель данных, доставка контента, офлайн, слои приложения |
-| [03-content-pipeline.md](docs/03-content-pipeline.md) | Лицензия DVSA, импорт вопросов, переводы на 9 языков |
-| [04-design-system.md](docs/04-design-system.md) | Токены, тёмная тема, аудит контраста, задачи дизайну |
-| [05-screens-map.md](docs/05-screens-map.md) | 24 экрана, маршруты, компоненты, чек-лист приёмки |
-| [06-monetization.md](docs/06-monetization.md) | Подписка, лимиты free-тарифа, требования сторов, аналитика |
-| [07-roadmap.md](docs/07-roadmap.md) | План по фазам, вехи, критерии готовности |
-| [08-risks-open-questions.md](docs/08-risks-open-questions.md) | Риски и вопросы, требующие решения заказчика |
-| [09-tech-stack.md](docs/09-tech-stack.md) | Стек с проверенными версиями, выбор биллинга, офлайн и медиа |
-| [10-implementation-status.md](docs/10-implementation-status.md) | Что готово, что осталось, технический долг |
-| [11-feature-flags.md](docs/11-feature-flags.md) | Что выключено флагами и как включить обратно |
-
-## Исходные материалы
-
-- ТЗ: `~/Downloads/черновик ТЗ.md`
-- Экранные формы: `~/Downloads/экранные формы (1).md`
-- Макет: `~/Downloads/screens.pen` (24 экрана, Pencil) — выгружен в `docs/design-specs/`
-- HTML-прототип с рабочей логикой переходов: `~/Desktop/driving-theory-wireframe/index.html`
-
-## Три вещи, которые важнее остального
-
-1. **Лицензия DVSA блокирует релиз, а не разработку.** Заявка подаётся в первую неделю, разработка идёт на демо-банке. Публиковать вопросы DVSA без договора — уголовное правонарушение.
-2. **Страна и язык — независимые оси.** Если добавление Ирландии потребует правок в коде приложения, архитектура сделана неправильно. Параметры экзамена (50 вопросов / 57 минут / проходной 43) — данные страны, а не константы.
-3. **Аккаунтов нет.** Прогресс живёт на устройстве, подписка возвращается через Restore Purchase.
+1. Country registry and independent exam modules.
+2. Country-scoped persistence and migration of existing Polish progress.
+3. Independent content packages, caching, and safe country switching.
+4. Country selection, onboarding, and country-specific learning screens.
+5. Billing compatibility and restore-purchase verification.
+6. Regression tests, native builds, and App Store review preparation.
