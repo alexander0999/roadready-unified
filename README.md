@@ -35,6 +35,7 @@ Use Node 22 and the locked dependencies:
 ```sh
 npm ci
 npm test
+python3 -m unittest discover -s tests -p test_ios_scene_lifecycle.py
 npm run typecheck
 npm run lint
 npm start

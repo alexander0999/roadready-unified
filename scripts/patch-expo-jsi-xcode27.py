@@ -11,7 +11,7 @@ from pathlib import Path
 
 def patch(package_dir):
     version = json.loads((package_dir / "package.json").read_text(encoding="utf-8"))["version"]
-    if version != "57.0.3":
+    if version not in {"57.0.3", "57.1.3"}:
         raise ValueError(f"re-evaluate the Xcode 27 workaround for expo-modules-jsi {version}")
 
     target = package_dir / "apple/scripts/build-xcframework.sh"
@@ -21,9 +21,9 @@ def patch(package_dir):
     if source.count(old) == 1:
         with target.open("w", encoding="utf-8", newline="\n") as output:
             output.write(source.replace(old, new))
-        print("Patched expo-modules-jsi 57.0.3: nested xcodebuild runs without -quiet")
+        print(f"Patched expo-modules-jsi {version}: nested xcodebuild runs without -quiet")
     elif old not in source and source.count(new) == 1:
-        print("expo-modules-jsi 57.0.3: Xcode 27 workaround already applied")
+        print(f"expo-modules-jsi {version}: Xcode 27 workaround already applied")
     else:
         raise ValueError("unexpected ExpoModulesJSI build script; re-evaluate the Xcode 27 workaround")
 

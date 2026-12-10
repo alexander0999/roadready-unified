@@ -109,3 +109,51 @@ Prompt:
 > for a small app icon; preserve the brand's blue, green and white palette. Flat
 > polished artwork, no extra symbols, no flags, no map, no text, no year, no watermark,
 > no mockup, no perspective or device frame.
+
+
+## iOS launch compatibility follow-up — 2026-12-10
+
+The first signed build was reported to exit immediately on launch. Static/native
+configuration inspection found a real compatibility defect: Expo 57.0.7 / RN 0.86.0
+with floating Xcode `latest` retained application-based startup and no scene manifest.
+Expo documents that iOS 27 SDK builds require UIScene; old Hermes V1 also has a memory
+regression with Worklets/Reanimated. No device crash stack was available, so these
+findings are not a claim that every cause of the reported crash has been proven.
+
+The follow-up stays on SDK 57, aligns its current patch versions, updates RN to
+0.86.3, enables `expo-build-properties` -> `ios.enableSceneSupport`, and uses the
+compatible Reanimated 4.5.4 / Worklets 0.10.2 patches. It retains app version 1.1.0,
+bundle ID, subscriptions and local progress. No data reset or reinstall is needed.
+The exact resolved versions are recorded in package-lock.json.
+
+New CI checks reject a generated plist or IPA missing the SDK 57 scene delegate;
+the generated AppDelegate must expose its React Native factory and leave startup
+to Expo's scene delegate. Five Python tests cover the old broken plist, an unknown
+scene class, malformed configurations, legacy AppDelegate startup and IPA parsing.
+Run them with `python3 -m unittest discover -s tests -p test_ios_scene_lifecycle.py`.
+The existing background-audio checks remain enabled. The guarded JSI quiet-flag
+workaround also covers the inspected expo-modules-jsi 57.1.3 script.
+
+Rebuild from the new master commit in Codemagic. In TestFlight install the new,
+higher build number of 1.1.0 over the existing app and verify cold launch before
+repeating the country/progress/purchase checks. Signed device launch is still the
+acceptance check; JavaScript export alone does not establish it.
+
+Sources: [Expo SDK 57 release notes](https://expo.dev/changelog/sdk-57),
+[Expo SDK 57 scene opt-in](https://github.com/expo/fyi/blob/main/ios-scene-lifecycle.md#staying-on-sdk-57-with-xcode-27),
+[Reanimated 4.5.4 patches](https://github.com/software-mansion/react-native-reanimated/releases/tag/4.5.4).
+
+Follow-up verification: 15 country/migration tests and 5 scene-guard tests pass;
+TypeScript and ESLint pass. The installed SDK template was generated and official
+iOS config mods evaluated on Windows (the normal prebuild CLI rejects iOS on
+Windows). Both scene and background-mode guards passed against its real Info.plist;
+AppDelegate conforms to ExpoReactNativeFactoryProvider and no longer starts React
+Native directly. `expo install --check` reports no dependency changes, with the two
+intentional animation patch pins excluded. This is configuration generation, not
+an Xcode archive or an iPhone launch test.
+
+The follow-up production export completed for web, iOS Hermes and Android Hermes.
+The browser smoke scenario was repeated on that export: Italian onboarding and
+answer/bookmark, PL -> IT restoration, offline reload and the legacy Polish upgrade
+fixture all passed, with no uncaught page errors. The old generated plist was also
+run through the new guard and rejected for its missing scene manifest.

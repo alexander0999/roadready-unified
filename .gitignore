@@ -48,3 +48,4 @@ firebase-hosting/.firebase/
 # part of the deployable config (that's firebase-hosting/public/content.json)
 /content.json
 scripts/__pycache__/
+tests/__pycache__/

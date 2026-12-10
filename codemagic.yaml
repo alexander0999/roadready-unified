@@ -125,6 +125,9 @@ workflows:
       - name: Check country isolation and migrations
         script: npm test
 
+      - name: Test iOS launch guards
+        script: python3 -m unittest discover -s tests -p 'test_ios_scene_lifecycle.py'
+
       - name: Work around ExpoModulesJSI quiet build errors on Xcode 27
         script: python3 scripts/patch-expo-jsi-xcode27.py
 
@@ -144,6 +147,9 @@ workflows:
 
       - name: Check generated iOS background modes
         script: python3 scripts/check-ios-background-modes.py ios/*/Info.plist
+
+      - name: Check generated iOS scene lifecycle
+        script: python3 scripts/check-ios-scene-lifecycle.py ios/*/Info.plist --app-delegate ios/*/AppDelegate.swift
 
       - name: Install CocoaPods
         # React-Core-prebuilt is a ~94 MB download from Maven Central. A dropped
@@ -212,6 +218,9 @@ workflows:
 
       - name: Check archived iOS background modes
         script: python3 scripts/check-ios-background-modes.py build/ios/ipa/*.ipa
+
+      - name: Check archived iOS scene lifecycle
+        script: python3 scripts/check-ios-scene-lifecycle.py build/ios/ipa/*.ipa
 
     artifacts:
       - build/ios/ipa/*.ipa
